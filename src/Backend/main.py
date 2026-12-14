@@ -1,9 +1,11 @@
 from fastapi import FastAPI
 import models
+from database import Base, engine
 from routers import books, loans, user
 
 app = FastAPI(title="myApp", description="myApp", version="1.0.0")
 
+Base.metadata.create_all(bind=engine)
 app.include_router(books.router)
 app.include_router(loans.router)
 app.include_router(user.router)

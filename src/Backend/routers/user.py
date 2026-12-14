@@ -37,6 +37,7 @@ class UserResponse(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str
+    user: UserResponse
 
 class RoleUpdate(BaseModel):
     role: Literal["user", "admin"]
@@ -85,7 +86,7 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
     expires = datetime.now(timezone.utc) + timedelta(minutes=auth.ACCESS_TOKEN_EXPIRE_MINUTES)
     token = jwt.encode({"sub": str(user.UserId), "exp": expires},
                        auth.SECRET_KEY, algorithm=auth.ALGORITHM)
-    return {"access_token": token, "token_type": "bearer"}
+    return {"access_token": token, "token_type": "bearer", "user": user}
 
 @router.get("/me", response_model=UserResponse)
 def me(user: User = Depends(get_current_user)):
