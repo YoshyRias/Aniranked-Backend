@@ -1,4 +1,5 @@
 from datetime import date
+from enum import StrEnum
 
 from sqlalchemy import (
     Column, Integer, String, Text, Date, ForeignKey,
@@ -9,12 +10,16 @@ from sqlalchemy.orm import relationship
 from database import Base
 
 
+
 class User(Base):
     __tablename__ = "User"
 
     UserId = Column(Integer, primary_key=True, index=True)
-    Username = Column(String(50), nullable=False)
+    Username = Column(String(50), nullable=False, unique=True)
+    HashedPassword = Column(String(255), nullable=False)
+    Role = Column(String(20), nullable=False, default="user", server_default="user")
     Picture = Column(String(200))
+
 
     anime_comments = relationship("AniComment", back_populates="user", cascade="all, delete-orphan")
     ratings = relationship("UserRating", back_populates="user", cascade="all, delete-orphan")

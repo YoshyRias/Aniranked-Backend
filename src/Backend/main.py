@@ -1,22 +1,15 @@
-from fastapi import FastAPI, UploadFile
-from pydantic import ValidationError
-from fastapi.exceptions import RequestValidationError
-from fastapi import Request
-from starlette import status
-from starlette.responses import JSONResponse
-
-
-from database import engine
+from fastapi import FastAPI
 import models
-from routers import books, loans
+from routers import books, loans, user
 
 app = FastAPI(title="myApp", description="myApp", version="1.0.0")
 
 app.include_router(books.router)
 app.include_router(loans.router)
+app.include_router(user.router)
 
 
-app.get("/")
+@app.get("/")
 def root():
     return {
         "success": True,
