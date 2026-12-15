@@ -6,12 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import auth
 from database import get_db
-from models import User, ApiKey
+from models import User
 
 password_hash = PasswordHash.recommended()
 router = APIRouter(prefix="/User", tags=["User"])
@@ -43,20 +42,6 @@ class TokenResponse(BaseModel):
 class RoleUpdate(BaseModel):
     role: Literal["user", "admin"]
 
-class ApiKeyCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
-
-class ApiKeyInfo(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    ApiKeyId: int
-    Name: str
-    Prefix: str
-    CreatedAt: datetime
-
-class ApiKeyCreated(ApiKeyInfo):
-    api_key: str  # only ever returned once, at creation
-
 
 # ---------- Berechtigungen ----------
 def get_current_user(token: str = Depends(auth.oauth2_scheme), db: Session = Depends(get_db)) -> User:
@@ -70,17 +55,6 @@ def get_current_user(token: str = Depends(auth.oauth2_scheme), db: Session = Dep
     if not user:
         raise error
     return user
-
-def get_user_from_api_key(api_key: str | None = Depends(auth.api_key_header),
-                          db: Session = Depends(get_db)) -> User:
-    """Authenticate via the 'A-API-Key' header. Use as a dependency on routes that accept API keys."""
-    error = HTTPException(401, "Ungültiger API-Key", {"WWW-Authenticate": "ApiKey"})
-    if not api_key:
-        raise error
-    key = db.query(ApiKey).filter(ApiKey.KeyHash == auth.hash_api_key(api_key)).first()
-    if not key:
-        raise error
-    return key.user
 
 def has_permission(user: User, permission: str) -> bool:
     return permission in ROLE_PERMISSIONS.get(user.Role, set())
@@ -100,11 +74,7 @@ def register(data: Register, db: Session = Depends(get_db)):
         raise HTTPException(409, "Benutzername vergeben")
     user = User(Username=data.username, HashedPassword=password_hash.hash(data.password))
     db.add(user)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "Benutzername vergeben")
+    db.commit()
     db.refresh(user)
     return user
 
@@ -134,31 +104,3 @@ def change_role(user_id: int, data: RoleUpdate, db: Session = Depends(get_db),
     db.commit()
     db.refresh(user)
     return user
-
-
-# ---------- API-Keys ----------
-@router.post("/api-keys", status_code=201, response_model=ApiKeyCreated)
-def create_api_key(data: ApiKeyCreate, db: Session = Depends(get_db),
-                   user: User = Depends(get_current_user)):
-    plain = auth.generate_api_key()
-    key = ApiKey(UserId=user.UserId, Name=data.name, Prefix=plain[:8],
-                 KeyHash=auth.hash_api_key(plain))
-    db.add(key)
-    db.commit()
-    db.refresh(key)
-    # The plain key is returned only here; the database holds just its hash.
-    return {**ApiKeyInfo.model_validate(key).model_dump(), "api_key": plain}
-
-@router.get("/api-keys", response_model=list[ApiKeyInfo])
-def list_api_keys(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return db.query(ApiKey).filter(ApiKey.UserId == user.UserId).all()
-
-@router.delete("/api-keys/{api_key_id}", status_code=204)
-def delete_api_key(api_key_id: int, db: Session = Depends(get_db),
-                   user: User = Depends(get_current_user)):
-    key = db.query(ApiKey).filter(ApiKey.ApiKeyId == api_key_id,
-                                  ApiKey.UserId == user.UserId).first()
-    if not key:
-        raise HTTPException(404, "API-Key nicht gefunden")
-    db.delete(key)
-    db.commit()

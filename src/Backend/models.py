@@ -1,8 +1,8 @@
-from datetime import date, datetime, timezone
+from datetime import date
 from enum import StrEnum
 
 from sqlalchemy import (
-    Column, Integer, String, Text, Date, DateTime, ForeignKey,
+    Column, Integer, String, Text, Date, ForeignKey,
     UniqueConstraint, CheckConstraint,
 )
 from sqlalchemy.orm import relationship
@@ -24,7 +24,6 @@ class User(Base):
     anime_comments = relationship("AniComment", back_populates="user", cascade="all, delete-orphan")
     ratings = relationship("UserRating", back_populates="user", cascade="all, delete-orphan")
     tierlists = relationship("Tierlist", back_populates="user", cascade="all, delete-orphan")
-    api_keys = relationship("ApiKey", back_populates="user", cascade="all, delete-orphan")
     tierlist_comments = relationship("TierlistComment", back_populates="user", cascade="all, delete-orphan")
 
 
@@ -154,18 +153,3 @@ class TierlistComment(Base):
 
     user = relationship("User", back_populates="tierlist_comments")
     tierlist = relationship("Tierlist", back_populates="comments")
-
-
-class ApiKey(Base):
-    __tablename__ = "ApiKey"
-
-    ApiKeyId = Column(Integer, primary_key=True, index=True)
-    UserId = Column(Integer, ForeignKey("User.UserId", ondelete="CASCADE"), nullable=False)
-    Name = Column(String(100), nullable=False)
-    # First characters of the key, only so the owner can recognise it in a list.
-    Prefix = Column(String(12), nullable=False)
-    # HMAC-SHA256 of the key. The plain key is never stored.
-    KeyHash = Column(String(64), nullable=False, unique=True, index=True)
-    CreatedAt = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
-
-    user = relationship("User", back_populates="api_keys")
