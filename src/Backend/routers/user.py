@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 import auth
 from database import get_db
 from models import User
+from schemas import UserResponse,Register,TokenResponse,RoleUpdate
 
 password_hash = PasswordHash.recommended()
 router = APIRouter(prefix="/User", tags=["User"])
@@ -21,26 +22,6 @@ ROLE_PERMISSIONS = {
 }
 
 
-# ---------- Schemas ----------
-class Register(BaseModel):
-    username: str = Field(min_length=3, max_length=50)
-    password: str = Field(min_length=8, max_length=128)
-
-class UserResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    UserId: int
-    Username: str
-    Role: str
-    Picture: str | None = None
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str
-    user: UserResponse
-
-class RoleUpdate(BaseModel):
-    role: Literal["user", "admin"]
 
 
 # ---------- Berechtigungen ----------
@@ -81,7 +62,7 @@ def register(data: Register, db: Session = Depends(get_db)):
 @router.post("/token", response_model=TokenResponse)
 def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = db.query(User).filter(User.Username == form.username).first()
-    if not user or not password_hash.verify(form.password, user.HashedPassword):
+    if user is None or not password_hash.verify(form.password, user.HashedPassword):
         raise HTTPException(401, "Login fehlgeschlagen")
     expires = datetime.now(timezone.utc) + timedelta(minutes=auth.ACCESS_TOKEN_EXPIRE_MINUTES)
     token = jwt.encode({"sub": str(user.UserId), "exp": expires},
