@@ -5,9 +5,9 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from auth import get_current_user,require
 import auth
 from database import get_db
 from models import User
@@ -15,37 +15,6 @@ from schemas import UserResponse,Register,TokenResponse,RoleUpdate
 
 password_hash = PasswordHash.recommended()
 router = APIRouter(prefix="/User", tags=["User"])
-
-ROLE_PERMISSIONS = {
-    "user": {"content:create", "content:delete_own"},
-    "admin": {"content:create", "content:delete_own", "content:delete_any", "users:manage"},
-}
-
-
-
-
-# ---------- Berechtigungen ----------
-def get_current_user(token: str = Depends(auth.oauth2_scheme), db: Session = Depends(get_db)) -> User:
-    error = HTTPException(401, "Nicht authentifiziert", {"WWW-Authenticate": "Bearer"})
-    try:
-        payload = jwt.decode(token, auth.SECRET_KEY, algorithms=[auth.ALGORITHM],
-                             options={"require": ["exp", "sub"]})
-        user = db.get(User, int(payload["sub"]))
-    except (jwt.InvalidTokenError, ValueError):
-        raise error
-    if not user:
-        raise error
-    return user
-
-def has_permission(user: User, permission: str) -> bool:
-    return permission in ROLE_PERMISSIONS.get(user.Role, set())
-
-def require(permission: str):
-    def check(user: User = Depends(get_current_user)) -> User:
-        if not has_permission(user, permission):
-            raise HTTPException(403, "Keine Berechtigung")
-        return user
-    return check
 
 
 # ---------- Endpunkte ----------
