@@ -1,33 +1,32 @@
-from fastapi import APIRouter, HTTPException
-from fastapi.params import Depends
-from pydantic import BaseModel, field_validator, Field, ConfigDict
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi_restful.cbv import cbv
 from sqlalchemy.orm import Session
+
+from auth import get_current_user, has_permission, require
 from database import get_db
-from schemas import TierlistCreate,TierlistResponse
-from auth import require,get_current_user
-from models import User
+from models import Tierlist, User
+from schemas import TierlistCreate, TierlistResponse
 
-from routers.base import BaseAPI
-
-
-router = APIRouter(prefix="/tierlists",tags=["tierlists"])
-
+router = APIRouter(prefix="/tierlists", tags=["tierlists"])
 
 
 @cbv(router)
-class Tierlist(BaseAPI):
-    db: Session = Depends(get_db())
+class TierlistRoutes:
+    db: Session = Depends(get_db)
 
-    @router.get("")
+    def _get_or_404(self, id: int) -> Tierlist:
+        tierlist = self.db.get(Tierlist, id)
+        if not tierlist:
+            raise HTTPException(404, "Nicht gefunden")
+        return tierlist
+
+    @router.get("", response_model=list[TierlistResponse])
     def get_tierlists(self):
-        tierlist = self.db.query(Tierlist).all()
-        return tierlist
+        return self.db.query(Tierlist).all()
 
-    @router.get("/{id}")
+    @router.get("/{id}", response_model=TierlistResponse)
     def get_tierlist(self, id: int):
-        tierlist = self.db.query(Tierlist).get(id)
-        return tierlist
+        return self._get_or_404(id)
 
     @router.post("", status_code=201, response_model=TierlistResponse)
     def create_tierlist(self, data: TierlistCreate,
@@ -49,6 +48,10 @@ class Tierlist(BaseAPI):
         self.db.refresh(tierlist)
         return tierlist
 
-
-
-
+    @router.delete("/{id}", status_code=204)
+    def delete_tierlist(self, id: int, user: User = Depends(get_current_user)):
+        tierlist = self._get_or_404(id)
+        if tierlist.UserId != user.UserId and not has_permission(user, "content:delete_any"):
+            raise HTTPException(403, "Keine Berechtigung")
+        self.db.delete(tierlist)
+        self.db.commit()
